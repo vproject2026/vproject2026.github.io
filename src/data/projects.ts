@@ -4,22 +4,22 @@ export const projects: Project[] = [
   {
     repo: 'payment-processing-system',
     name: 'Scalable Payment Processing System',
-    categories: ['backend', 'cloud'],
+    categories: ['backend'],
     summary:
       'Accepts card and UPI payments through one API, charges at most once per idempotency key, and publishes every state change without a dual write.',
     stack: ['Java', 'Spring Boot', 'Apache Kafka', 'Redis', 'PostgreSQL', 'Docker'],
-    skills: ['Hibernate/JPA', 'REST APIs', 'Spring Batch', 'Microservices', 'System Design (HLD/LLD)', 'Design Patterns', 'Idempotency', 'Transactional outbox', 'EC2/ECS', 'RDS', 'IAM', 'Git'],
+    skills: ['Hibernate/JPA', 'REST APIs', 'Spring Batch', 'Microservices', 'System Design (HLD/LLD)', 'Design Patterns', 'Idempotency', 'Transactional outbox', 'CI/CD', 'Git'],
     diagram: {
       title: 'Payment request from client to ledger',
       nodes: [
         { id: 'client', layer: 0, row: 1, label: 'Merchant client', kind: 'client' },
-        { id: 'gw', layer: 1, row: 1, label: 'API gateway', sub: 'Auth, limits', kind: 'service' },
+        { id: 'gw', layer: 1, row: 1, label: 'API key filter', sub: 'Merchant auth', kind: 'service' },
         { id: 'pay', layer: 2, row: 1, label: 'Payment service', sub: 'Spring Boot', kind: 'service' },
         { id: 'redis', layer: 3, row: 0, label: 'Redis', sub: 'Response cache', kind: 'store' },
         { id: 'pg', layer: 3, row: 1, label: 'PostgreSQL', sub: 'Payment, outbox', kind: 'store' },
         { id: 'psp', layer: 3, row: 2, label: 'Payment provider', sub: 'External', kind: 'external' },
         { id: 'relay', layer: 4, row: 1, label: 'Outbox relay', sub: 'Poll, publish', kind: 'service' },
-        { id: 'kafka', layer: 5, row: 1, label: 'Kafka', sub: 'payments.events', kind: 'queue' },
+        { id: 'kafka', layer: 5, row: 1, label: 'Kafka', sub: 'payments.events.v1', kind: 'queue' },
         { id: 'ledger', layer: 6, row: 0, label: 'Ledger consumer', kind: 'service' },
         { id: 'notify', layer: 6, row: 2, label: 'Notification consumer', kind: 'service' },
       ],
@@ -36,7 +36,7 @@ export const projects: Project[] = [
       ],
     },
     steps: [
-      { node: 'gw', text: 'The gateway authenticates the caller and forwards the request with its Idempotency-Key header.' },
+      { node: 'gw', text: 'The filter resolves the merchant from the API key, never from the request body. The request must carry an Idempotency-Key header.' },
       { node: 'redis', text: 'A completed response for the same key is returned immediately. A miss continues to the database.' },
       { node: 'pg', text: 'The payment is inserted as PENDING. A unique constraint on (merchant_id, idempotency_key) is the durable duplicate guard.' },
       { node: 'psp', text: 'The provider is called outside any database transaction, using the payment ID as the provider reference.' },
@@ -63,6 +63,7 @@ Idempotency-Key: 7c1e...
 
 201  payment completed
 202  payment PENDING, poll GET /v1/payments/{id}
+402  declined by the provider
 409  same key is still being processed
 422  same key, different request body
 
@@ -76,7 +77,7 @@ Kafka  payments.events.v1   key = payment_id`,
     summary:
       'Moves money between accounts held by different services using an orchestrated saga, append-only ledgers and explicit compensation.',
     stack: ['Java', 'Spring Boot', 'gRPC', 'MySQL', 'PostgreSQL', 'Apache Kafka', 'Jenkins'],
-    skills: ['Hibernate/JPA', 'Multithreading', 'Microservices', 'System Design (HLD/LLD)', 'Design Patterns', 'Saga', 'Idempotency', 'Transactional outbox', 'Docker', 'CI/CD', 'Git'],
+    skills: ['Multithreading', 'Microservices', 'System Design (HLD/LLD)', 'Design Patterns', 'Saga', 'Idempotency', 'Transactional outbox', 'Docker', 'CI/CD', 'Git'],
     diagram: {
       title: 'Transfer saga across two account services',
       nodes: [
@@ -86,7 +87,7 @@ Kafka  payments.events.v1   key = payment_id`,
         { id: 'saga', layer: 2, row: 1, label: 'Saga store', sub: 'PostgreSQL', kind: 'store' },
         { id: 'dst', layer: 2, row: 2, label: 'Target accounts', sub: 'gRPC service', kind: 'service' },
         { id: 'srcdb', layer: 3, row: 0, label: 'Source ledger', sub: 'MySQL', kind: 'store' },
-        { id: 'kafka', layer: 3, row: 1, label: 'Kafka', sub: 'transfers.events', kind: 'queue' },
+        { id: 'kafka', layer: 3, row: 1, label: 'Kafka', sub: 'transfers.events.v1', kind: 'queue' },
         { id: 'dstdb', layer: 3, row: 2, label: 'Target ledger', sub: 'MySQL', kind: 'store' },
         { id: 'audit', layer: 4, row: 1, label: 'Audit and statements', kind: 'service' },
       ],
@@ -122,14 +123,15 @@ Kafka  payments.events.v1   key = payment_id`,
     contract: {
       title: 'Saga states',
       code: `STARTED -> DEBITED -> CREDITED -> COMPLETED
-              |
-              +-> COMPENSATING -> REVERSED
-STARTED -> REJECTED        (insufficient funds)
+   |          +-> COMPENSATING -> REVERSED
+   +-> REJECTED            (insufficient funds)
 
 rpc PostEntry(PostEntryRequest) returns (PostEntryReply)
-  step_id      unique per saga step
+  step_id      same ID, same outcome
   account_id   locked for the local transaction
-  amount_minor signed integer, no floating point`,
+  kind         DEBIT, CREDIT or REVERSAL
+  amount_minor always positive, no floating point
+  currency`,
     },
   },
   {
@@ -139,14 +141,14 @@ rpc PostEntry(PostEntryRequest) returns (PostEntryReply)
     summary:
       'Turns domain events into in-app, email and SMS notifications, with per-channel isolation so one slow provider does not delay the others.',
     stack: ['Java', 'Spring Boot', 'Apache Kafka', 'Redis', 'MongoDB', 'SQS'],
-    skills: ['REST APIs', 'Multithreading', 'Microservices', 'System Design (HLD/LLD)', 'Design Patterns', 'Idempotency', 'S3', 'IAM', 'Docker', 'Git'],
+    skills: ['REST APIs', 'Multithreading', 'Microservices', 'System Design (HLD/LLD)', 'Design Patterns', 'Idempotency', 'Terraform', 'IAM', 'Docker', 'CI/CD', 'Git'],
     diagram: {
       title: 'Event fan-out to in-app and provider channels',
       nodes: [
         { id: 'prod', layer: 0, row: 1, label: 'Domain services', kind: 'service' },
         { id: 'kafka', layer: 1, row: 1, label: 'Kafka', sub: 'Domain events', kind: 'queue' },
         { id: 'router', layer: 2, row: 1, label: 'Notification router', sub: 'Rules, templates', kind: 'control' },
-        { id: 'redis', layer: 3, row: 0, label: 'Redis Pub/Sub', sub: 'Socket fan-out', kind: 'queue' },
+        { id: 'redis', layer: 3, row: 0, label: 'Redis Pub/Sub', sub: 'Wake-up signal', kind: 'queue' },
         { id: 'sqs', layer: 3, row: 1, label: 'SQS', sub: 'Queue per channel', kind: 'queue' },
         { id: 'mongo', layer: 3, row: 2, label: 'MongoDB', sub: 'Inbox, preferences', kind: 'store' },
         { id: 'ws', layer: 4, row: 0, label: 'WebSocket gateway', kind: 'service' },
@@ -171,7 +173,7 @@ rpc PostEntry(PostEntryRequest) returns (PostEntryReply)
     steps: [
       { node: 'router', text: 'The router reads user preferences, selects channels and renders the template version.' },
       { node: 'mongo', text: 'In-app notifications are saved to the inbox before any live push is attempted.' },
-      { node: 'redis', text: 'Redis Pub/Sub tells every WebSocket node about the message. The node holding the connection pushes it.' },
+      { node: 'redis', text: 'Redis Pub/Sub only signals that a user has something new. Each WebSocket node then reads the inbox for its own connections.' },
       { node: 'sqs', text: 'Email and SMS jobs go to separate queues, each with its own concurrency and dead-letter queue.' },
       { node: 'worker', text: 'Workers call the provider and record the result by notification ID and channel.' },
     ],
@@ -187,16 +189,17 @@ rpc PostEntry(PostEntryRequest) returns (PostEntryReply)
     ],
     contract: {
       title: 'Message shape',
-      code: `{
-  "notificationId": "n-1042",
+      code: `// SQS job
+{
+  "notificationId": "n-<uuid>",
   "userId": "u-77",
   "channel": "EMAIL",
   "template": "payment-received@3",
-  "data": { "amount": "INR 1,499.00" }
+  "text": "..."
 }
 
-unique index  (notificationId, channel)
-WS resume     { "lastSeenId": "n-1039" }`,
+delivery _id  notificationId:channel
+WS resume     { "lastSeenId": "n-<uuid>" }`,
     },
   },
   {
@@ -206,7 +209,7 @@ WS resume     { "lastSeenId": "n-1039" }`,
     summary:
       'Enforces one shared limit per client across every gateway replica, using an atomic token bucket in Redis and a defined policy for Redis outages.',
     stack: ['Java', 'Spring Boot', 'Redis', 'Lua', 'Kubernetes', 'Prometheus'],
-    skills: ['REST APIs', 'Multithreading', 'Microservices', 'System Design (HLD/LLD)', 'Design Patterns', 'GKE', 'Docker', 'Git'],
+    skills: ['REST APIs', 'Multithreading', 'Microservices', 'System Design (HLD/LLD)', 'Design Patterns', 'Docker', 'CI/CD', 'Git'],
     diagram: {
       title: 'Two gateway replicas sharing one limit',
       nodes: [
@@ -264,7 +267,7 @@ Retry-After: 2`,
     summary:
       'Helps an on-call engineer investigate an incident by combining runbook retrieval with read-only diagnostics. Any change needs human approval.',
     stack: ['Python (FastAPI)', 'LangChain', 'ChromaDB', 'PostgreSQL', 'Cloud Run', 'Docker'],
-    skills: ['Multi-agent workflows', 'Tool calling', 'RAG pipelines', 'REST APIs', 'System Design (HLD/LLD)', 'Cloud SQL', 'IAM', 'Git'],
+    skills: ['Multi-agent workflows', 'Tool calling', 'RAG pipelines', 'REST APIs', 'System Design (HLD/LLD)', 'Cloud SQL', 'Terraform', 'IAM', 'CI/CD', 'Git'],
     diagram: {
       title: 'Supervisor, specialist agents and the approval gate',
       nodes: [
@@ -312,18 +315,19 @@ Retry-After: 2`,
       { when: 'The model repeats the same tool call', then: 'The step limit ends the run and returns the evidence collected so far.' },
     ],
     contract: {
-      title: 'Tool definition',
-      code: `{
-  "name": "query_error_rate",
-  "access": "read",
-  "input": {
-    "service": { "enum": ["payments", "ledger"] },
-    "minutes": { "type": "integer", "minimum": 1, "maximum": 60 }
-  },
-  "timeout_ms": 3000
-}
+      title: 'Tools and approval',
+      code: `query_error_rate              // read only
+  service  "payments" | "ledger"
+  minutes  1 to 60
 
-access: "write"  ->  requires approval_id`,
+propose_action                // stores a proposal
+  action   "scale_workers" | "restart_service"
+  args     validated for that action
+  reason   text
+
+decision on an approval       // operator token
+  decision   "approve" | "reject"
+  args_hash  must match the arguments shown`,
     },
   },
 ]

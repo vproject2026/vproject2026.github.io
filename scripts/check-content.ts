@@ -1,7 +1,7 @@
 import { projects } from '../src/data/projects'
 import { labs } from '../src/data/labs'
 import { topics } from '../src/data/system'
-import { skillGroups } from '../src/data/skills'
+import { designOnly, skillGroups } from '../src/data/skills'
 import { heroDiagram, scenarios } from '../src/data/trace'
 import { layout } from '../src/components/layout'
 
@@ -18,6 +18,6 @@ for (const s of specs) {
 for (const x of [...projects, ...topics]) for (const st of x.steps) if (!x.diagram.nodes.some((n) => n.id === st.node)) fail(`step node ${st.node}`)
 for (const sc of scenarios) for (const st of sc.steps) if (!heroDiagram.nodes.some((n) => n.id === st.node)) fail(`trace node ${st.node}`)
 for (const g of skillGroups) for (const s of g.skills)
-  if (![...projects, ...labs].some((p) => p.stack.includes(s) || p.skills.includes(s))) fail(`skill without project: ${s}`)
+  if (!designOnly.includes(s) && ![...projects, ...labs].some((p) => p.stack.includes(s) || p.skills.includes(s))) fail(`skill without project: ${s}`)
 console.log(`${specs.length} diagrams checked, ${bad} problems`)
 process.exit(bad ? 1 : 0)

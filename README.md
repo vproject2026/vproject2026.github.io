@@ -15,8 +15,7 @@ npm run build    # static output in dist/
 
 1. Edit `src/config.ts`: name, email, LinkedIn and LeetCode links, roles and certifications. Amber dashed marking disappears as each value is replaced.
 2. Copy your resume PDF into `public/` and set `resumeFile` to its name.
-3. Create the repositories listed in `src/data/projects.ts` and `src/data/labs.ts`, or change `repo` to match existing ones. Links return 404 until a repository exists and is public.
-4. Remove or adjust any project text that does not match your implementation.
+3. Project text lives in `src/data/projects.ts` and `src/data/labs.ts`. Keep it in line with the repositories. Links return 404 while a repository is private.
 
 `githubUsername` turns on the public activity chart. `siteUrl` adds the canonical link, absolute preview image URL and sitemap.
 

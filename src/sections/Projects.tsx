@@ -42,7 +42,8 @@ export function Skills({ sel, setSel }: { sel: Selection; setSel: (s: Selection)
       <div className="mt-5 min-h-12" aria-live="polite">
         {sel && found && (
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-soft">
-            <span><strong className="font-medium text-ink">{sel.label}</strong> is used in {found.p.length} {found.p.length === 1 ? 'project' : 'projects'} and {found.l.length} {found.l.length === 1 ? 'lab' : 'labs'}.</span>
+            <span><strong className="font-medium text-ink">{sel.label}</strong>{found.p.length + found.l.length === 0 ? ' appears in the system design and cost notes, not in a repository.' : <> is used in {found.p.length} {found.p.length === 1 ? 'project' : 'projects'} and {found.l.length} {found.l.length === 1 ? 'lab' : 'labs'}.</>}</span>
+            {found.p.length + found.l.length === 0 && <Jump to="system-design" className="link inline-flex min-h-11 items-center">View system design</Jump>}
             {found.p.length > 0 && <Jump to="projects" className="link inline-flex min-h-11 items-center">View projects</Jump>}
             {found.l.length > 0 && <Jump to="labs" className="link inline-flex min-h-11 items-center">View labs</Jump>}
             <button type="button" onClick={() => setSel(null)} className="inline-flex min-h-11 items-center gap-1.5 hover:text-ink"><X className="size-4" aria-hidden />Clear</button>
@@ -167,7 +168,7 @@ export function Labs({ sel, setSel }: { sel: Selection; setSel: (s: Selection) =
     if (next) requestAnimationFrame(() => document.getElementById('lab-detail')?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }))
   }
   return (
-    <Section id="labs" tint title="Engineering Labs" intro="Focused GitHub projects that each isolate one engineering problem. These are repository designs. Expected outputs describe the intended result, not a recorded run.">
+    <Section id="labs" tint title="Engineering Labs" intro="Focused GitHub projects that each isolate one engineering problem. Each one runs from its README and has automated tests. The cloud labs are checked with mocked providers and have not been deployed.">
       {sel && <div className="mb-5"><Active sel={sel} clear={() => setSel(null)} /></div>}
       <div className="grid gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
         {labs.map((x) => <LabItem key={x.repo} l={x} sel={sel} open={openRepo === x.repo} onOpen={() => toggle(x.repo)} />)}

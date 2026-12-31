@@ -27,3 +27,6 @@ export const skillGroups: SkillGroup[] = [
     skills: ['PostgreSQL', 'MySQL', 'MongoDB', 'ChromaDB', 'Docker', 'Kubernetes', 'Terraform', 'Jenkins', 'CI/CD', 'Git', 'Prometheus'],
   },
 ]
+
+/** Skills shown in the reference designs or cost notes, without code in a repository. */
+export const designOnly = ['RDS', 'GKE']

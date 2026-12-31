@@ -10,7 +10,7 @@ export const labs: Lab[] = [
       'A read followed by a write lets two application instances spend the same remaining allowance. This lab isolates that race and shows how each algorithm behaves at a window boundary.',
     stack: ['Java', 'Spring Boot', 'Redis', 'Lua', 'Docker'],
     skills: ['Multithreading', 'Design Patterns', 'REST APIs', 'Git', 'CI/CD'],
-    concepts: ['Atomic scripts', 'Burst handling', 'Strategy pattern', 'Concurrency tests with Testcontainers'],
+    concepts: ['Atomic scripts', 'Burst handling', 'Strategy pattern', 'Concurrency tests on real Redis'],
     diagram: {
       title: 'Rate limiter lab',
       nodes: [
@@ -22,21 +22,31 @@ export const labs: Lab[] = [
       edges: [{ from: 'c', to: 'f' }, { from: 'f', to: 's' }, { from: 's', to: 'r', both: true }],
     },
     tree: `redis-distributed-rate-limiter/
-├── src/main/java/.../limiter/
-│   ├── RateLimitFilter.java
-│   ├── RateLimiter.java
-│   ├── TokenBucketLimiter.java
-│   └── FixedWindowLimiter.java
-├── src/main/resources/lua/
-│   ├── token_bucket.lua
-│   └── fixed_window.lua
-├── src/test/java/.../ConcurrentLimitTest.java
+├── .github/workflows/
+│   └── ci.yml
+├── src/
+│   ├── main/
+│   │   ├── java/com/vproject/limiter/
+│   │   │   ├── FixedWindowLimiter.java
+│   │   │   ├── LimiterApplication.java
+│   │   │   ├── LuaRateLimiter.java
+│   │   │   ├── RateLimitFilter.java
+│   │   │   ├── RateLimiter.java
+│   │   │   └── TokenBucketLimiter.java
+│   │   └── resources/
+│   │       ├── lua/
+│   │       │   ├── fixed_window.lua
+│   │       │   └── token_bucket.lua
+│   │       └── application.yml
+│   └── test/java/com/vproject/limiter/
+│       └── ConcurrentLimitTest.java
+├── Dockerfile
 ├── compose.yaml
-└── README.md`,
+└── pom.xml`,
     setup: `# Docker is the only requirement
 git clone https://github.com/<username>/redis-distributed-rate-limiter
 cd redis-distributed-rate-limiter
-docker compose up --build -d`,
+docker compose up --build -d --wait`,
     run: `# capacity 5, refill 1 token every 10 seconds
 for i in $(seq 1 7); do
   curl -s -o /dev/null -w "%{http_code}\\n" \\
@@ -78,24 +88,36 @@ done`,
       ],
     },
     tree: `kafka-dlq-retry-demo/
-├── src/main/java/.../orders/
-│   ├── OrderController.java
-│   ├── OrderConsumer.java      # @RetryableTopic
-│   ├── DeadLetterHandler.java  # @DltHandler
-│   └── ReplayController.java
-├── src/test/java/.../RetryFlowTest.java
-├── compose.yaml                # single KRaft broker
-└── README.md`,
+├── .github/workflows/
+│   └── ci.yml
+├── src/
+│   ├── main/
+│   │   ├── java/com/vproject/orders/
+│   │   │   ├── Order.java
+│   │   │   ├── OrderConsumer.java
+│   │   │   ├── OrderController.java
+│   │   │   ├── OrderStore.java
+│   │   │   └── OrdersApplication.java
+│   │   └── resources/
+│   │       └── application.yml
+│   └── test/java/com/vproject/orders/
+│       └── RetryFlowTest.java
+├── Dockerfile
+├── compose.yaml
+└── pom.xml`,
     setup: `# Java 21 and Docker
 git clone https://github.com/<username>/kafka-dlq-retry-demo
 cd kafka-dlq-retry-demo
-docker compose up -d
+docker compose up -d --wait
 ./mvnw spring-boot:run`,
     run: `# in a second terminal
 curl -X POST localhost:8080/orders \\
   -H "Content-Type: application/json" \\
-  -d '{"id":"o-1","fail":true}'`,
-    expected: `# application log, 3 attempts with index suffixes
+  -d '{"id":"o-1","fail":true}'
+
+curl localhost:8080/dead-letters
+curl -X POST localhost:8080/dead-letters/o-1/replay`,
+    expected: `# application log
 topic=orders          order=o-1 attempt=1 failed
 topic=orders-retry-0  order=o-1 attempt=2 failed
 topic=orders-retry-1  order=o-1 attempt=3 failed
@@ -124,27 +146,45 @@ topic=orders-dlt      order=o-1 stored for replay`,
       groups: [{ label: 'Public subnet', nodes: ['t'] }],
     },
     tree: `spring-boot-aws-ecs-terraform/
-├── app/                      # Spring Boot + Dockerfile
+├── .github/workflows/
+│   ├── ci.yml
+│   └── deploy.yml
+├── app/
+│   ├── src/
+│   │   ├── main/
+│   │   │   ├── java/com/vproject/ecs/
+│   │   │   │   └── DemoApplication.java
+│   │   │   └── resources/
+│   │   │       └── application.yml
+│   │   └── test/java/com/vproject/ecs/
+│   │       └── DemoApplicationTest.java
+│   ├── Dockerfile
+│   └── pom.xml
 ├── infra/
-│   ├── main.tf
-│   ├── network.tf            # public subnets, no NAT
+│   ├── tests/
+│   │   └── cost_and_access.tftest.hcl
+│   ├── budget.tf
 │   ├── ecs.tf
 │   ├── iam.tf
-│   ├── budget.tf
-│   ├── variables.tf          # desired_count = 0
-│   └── outputs.tf
-├── scripts/{push-image,task-url}.sh
-├── .github/workflows/deploy.yml
-└── README.md`,
-    setup: `# AWS credentials, Terraform and Docker
-cd infra && terraform init
-terraform apply -target=aws_ecr_repository.app
-../scripts/push-image.sh`,
-    run: `terraform apply -var="desired_count=1"
-curl "$(../scripts/task-url.sh)/actuator/health"
+│   ├── main.tf
+│   ├── network.tf
+│   ├── outputs.tf
+│   └── variables.tf
+└── scripts/
+    ├── push-image.sh
+    └── task-url.sh`,
+    setup: `# AWS credentials, Terraform 1.7+, Docker and Java 21
+git clone https://github.com/<username>/spring-boot-aws-ecs-terraform
+cd spring-boot-aws-ecs-terraform
+terraform -chdir=infra init
+export TF_VAR_allowed_cidr="$(curl -s https://checkip.amazonaws.com)/32"
+terraform -chdir=infra apply -target=aws_ecr_repository.app
+./scripts/push-image.sh v1`,
+    run: `terraform -chdir=infra apply -var image_tag=v1 -var desired_count=1
+curl "$(./scripts/task-url.sh)/actuator/health"
 
 # always finish with
-terraform destroy`,
+terraform -chdir=infra destroy`,
     expected: `{"status":"UP"}`,
     cost: 'Billed only while the task runs, plus image storage and logs. The security group should allow only your IP address.',
   },
@@ -175,26 +215,42 @@ terraform destroy`,
       ],
     },
     tree: `gcp-pubsub-cloudrun-worker/
-├── src/main/java/.../worker/
-│   ├── PushController.java
-│   ├── JobHandler.java
-│   └── ResultStore.java   # ifGenerationMatch=0
+├── .github/workflows/
+│   └── ci.yml
 ├── infra/
+│   ├── tests/
+│   │   └── cost_and_access.tftest.hcl
+│   ├── iam.tf
 │   ├── main.tf
-│   ├── pubsub.tf          # push OIDC, dead letter
-│   ├── run.tf             # min 0, max 2
-│   └── iam.tf
+│   ├── pubsub.tf
+│   └── run.tf
+├── scripts/
+│   └── build-image.sh
+├── src/
+│   ├── main/
+│   │   ├── java/com/vproject/worker/
+│   │   │   ├── Job.java
+│   │   │   ├── JobHandler.java
+│   │   │   ├── PushController.java
+│   │   │   ├── ResultStore.java
+│   │   │   └── WorkerApplication.java
+│   │   └── resources/
+│   │       └── application.yml
+│   └── test/java/com/vproject/worker/
+│       └── PushControllerTest.java
 ├── Dockerfile
-└── README.md`,
-    setup: `# gcloud, Terraform and a throwaway project
+├── compose.yaml
+└── pom.xml`,
+    setup: `# gcloud, Terraform and a throwaway project with billing
+git clone https://github.com/<username>/gcp-pubsub-cloudrun-worker
+cd gcp-pubsub-cloudrun-worker
 gcloud auth application-default login
 ./scripts/build-image.sh "$PROJECT_ID"
 terraform -chdir=infra init
 terraform -chdir=infra apply -var="project_id=$PROJECT_ID"`,
-    run: `gcloud pubsub topics publish jobs \\
-  --message='{"jobId":"j-1"}'
-gcloud pubsub topics publish jobs \\
-  --message='{"jobId":"j-1"}'`,
+    run: `# publish the same job twice
+gcloud pubsub topics publish jobs --message='{"jobId":"j-1"}'
+gcloud pubsub topics publish jobs --message='{"jobId":"j-1"}'`,
     expected: `# Cloud Run log
 job=j-1 result=created
 job=j-1 result=duplicate_ignored`,
@@ -231,16 +287,23 @@ job=j-1 result=duplicate_ignored`,
       ],
     },
     tree: `ai-log-triage-agent/
+├── .github/workflows/
+│   └── ci.yml
+├── recordings/
+│   └── payment-timeout.json
+├── samples/
+│   └── payment-timeout.log
+├── tests/
+│   └── test_evidence.py
 ├── triage/
-│   ├── cli.py
 │   ├── agent.py
-│   ├── tools.py          # read-only functions
-│   ├── schema.py         # Pydantic report
-│   └── replay.py         # recorded responses
-├── recordings/payment-timeout.json
-├── samples/payment-timeout.log
-├── tests/test_evidence.py
-└── README.md`,
+│   ├── api.py
+│   ├── cli.py
+│   ├── replay.py
+│   ├── schema.py
+│   └── tools.py
+├── Dockerfile
+└── pyproject.toml`,
     setup: `# Python 3.12, no API key in replay mode
 git clone https://github.com/<username>/ai-log-triage-agent
 cd ai-log-triage-agent
@@ -284,16 +347,27 @@ pip install -e .`,
       ],
     },
     tree: `rag-runbook-search/
+├── .github/workflows/
+│   └── ci.yml
 ├── app/
-│   ├── main.py
+│   ├── answer.py
 │   ├── ingest.py
+│   ├── main.py
 │   ├── retriever.py
-│   └── answer.py         # passages by default
-├── runbooks/*.md
-├── eval/{questions.jsonl,run.py}
-├── tests/test_threshold.py
+│   └── store.py
+├── eval/
+│   ├── questions.jsonl
+│   └── run.py
+├── runbooks/
+│   ├── database-connections.md
+│   ├── kafka-consumer-lag.md
+│   ├── payment-provider-timeouts.md
+│   └── redis-memory.md
+├── tests/
+│   ├── conftest.py
+│   └── test_threshold.py
 ├── Dockerfile
-└── README.md`,
+└── pyproject.toml`,
     setup: `# Python 3.12, embeddings run on the CPU
 git clone https://github.com/<username>/rag-runbook-search
 cd rag-runbook-search
@@ -304,10 +378,10 @@ curl -G localhost:8000/search \\
   --data-urlencode "q=consumer lag is growing"`,
     expected: `{
   "answered": true,
-  "passages": [{
-    "source": "kafka-consumer-lag.md#check-rebalances",
-    "text": "Confirm whether the group is rebalancing..."
-  }]
+  "passages": [
+    { "source": "kafka-consumer-lag.md#check-rebalances", "text": "...", "score": 0.541 },
+    ...
+  ]
 }`,
     cost: 'Local embeddings and storage. An LLM is optional, only for rewriting passages into prose.',
   },
