@@ -1,0 +1,43 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/geist/wght.css';
+@import '@fontsource-variable/geist-mono/wght.css';
+
+@theme {
+  --font-sans: 'Geist Variable', 'Inter', system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+  --color-bg: #0b0c0e;
+  --color-panel: #111316;
+  --color-raised: #181b1f;
+  --color-line: rgb(255 255 255 / 0.09);
+  --color-line-strong: rgb(255 255 255 / 0.2);
+  --color-ink: #eef0f2;
+  --color-soft: #aab0b7;
+  --color-faint: #858c94;
+  --color-accent: #7fd1b9;
+  --color-warn: #e6ba76;
+  --color-fail: #ef8f86;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.875rem;
+  --text-hero: clamp(2.125rem, 1.2rem + 3.6vw, 3.75rem);
+  --text-title: clamp(1.625rem, 1.3rem + 1.2vw, 2.25rem);
+}
+
+@layer base {
+  html { background: var(--color-bg); scroll-padding-top: 5rem; -webkit-text-size-adjust: 100%; }
+  body { background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); font-size: 1rem; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3, h4 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  button { cursor: pointer; }
+  ::selection { background: rgb(127 209 185 / 0.3); }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; border-radius: 4px; }
+  pre { tab-size: 2; }
+}
+
+@utility wrap-page { width: 100%; max-width: 72rem; margin-inline: auto; padding-inline: clamp(1.125rem, 4vw, 2rem); }
+@utility section-y { padding-block: clamp(3.5rem, 7vw, 6.5rem); }
+@utility link { text-decoration: underline; text-decoration-color: rgb(255 255 255 / 0.28); text-underline-offset: 4px; transition: text-decoration-color 0.18s; &:hover { text-decoration-color: var(--color-accent); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
